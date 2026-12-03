@@ -13,6 +13,11 @@ x-service: &service
 x-build: &build
   context: .
   dockerfile: Dockerfile
+  secrets: [zk_circuits_token]
+
+secrets:
+  zk_circuits_token:
+    environment: ZK_CIRCUITS_TOKEN
 
 services:
   mongo:

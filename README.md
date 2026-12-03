@@ -56,17 +56,17 @@ flowchart TB
   linkStyle 0,1,2,3,4 stroke:#4d4d4d,stroke-width:2.5px
 ```
 
-| Service            | Responsibility                                                                                                                                                | Scales by                                       |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `api-gateway`      | Auth (JWT), agreements, sealed deployment registration, negotiation, proof ledger, evaluation KPIs, `/metrics`                                                | replicas behind a load balancer                 |
-| `telemetry-ingest` | Authenticates edge nodes, rejects raw identifiers, measures sensor-to-cloud latency, writes a MongoDB time-series collection, forwards edge alerts            | replicas (stateless)                            |
-| `edge-agent`       | Simulated edge gateway replaying Kaggle-shaped data: int8 ECG beat classifier, vital-sign rules, battery-aware sampling, store-and-forward uplink             | one per gateway                                 |
-| `scheduler`        | Detects finished SLA periods and enqueues proofs exactly once (idempotent claim), re-queues stale jobs, marks lapsed periods                                  | replicas (idempotent)                           |
-| `prover-worker`    | Aggregates period telemetry, opens the sealed deployment, checks the SLA, builds the witness, proves and verifies Groth16, and submits to Sui when configured | **horizontal**: `--scale prover-worker=N` / HPA |
-| `taskmanager`      | Persists results (proof ledger, period state, negotiation candidates), worker heartbeats and alerts                                                           | replicas                                        |
-| `oracle`           | Evidence oracle: attests each ended period's metrics commitment with the gateway key on `oracle::EvidenceBoard`, so a proof must open what ingest recorded | single (one signer)                             |
+| Service            | Responsibility                                                                                                                                                                                                                                                        | Scales by                                       |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `api-gateway`      | Auth (JWT), agreements, sealed deployment registration, negotiation, proof ledger, evaluation KPIs, `/metrics`                                                                                                                                                        | replicas behind a load balancer                 |
+| `telemetry-ingest` | Authenticates edge nodes, rejects raw identifiers, measures sensor-to-cloud latency, writes a MongoDB time-series collection, forwards edge alerts                                                                                                                    | replicas (stateless)                            |
+| `edge-agent`       | Simulated edge gateway replaying Kaggle-shaped data: int8 ECG beat classifier, vital-sign rules, battery-aware sampling, store-and-forward uplink                                                                                                                     | one per gateway                                 |
+| `scheduler`        | Detects finished SLA periods and enqueues proofs exactly once (idempotent claim), re-queues stale jobs, marks lapsed periods                                                                                                                                          | replicas (idempotent)                           |
+| `prover-worker`    | Aggregates period telemetry, opens the sealed deployment, checks the SLA, builds the witness, proves and verifies Groth16, and submits to Sui when configured                                                                                                         | **horizontal**: `--scale prover-worker=N` / HPA |
+| `taskmanager`      | Persists results (proof ledger, period state, negotiation candidates), worker heartbeats and alerts                                                                                                                                                                   | replicas                                        |
+| `oracle`           | Evidence oracle: attests each ended period's metrics commitment with the gateway key on `oracle::EvidenceBoard`, so a proof must open what ingest recorded                                                                                                            | single (one signer)                             |
 | `iot-bridge`       | AWS IoT Core device management: provisions things with their own X.509 certificate and least-privilege policy, writes SLA terms to the `sla` Device Shadow, turns lifecycle events into availability, pseudonymises `sla/<thing>/telemetry` and forwards it to ingest | single (one MQTT subscriber)                    |
-| `chain-indexer`    | Follows `zk_sla` events over gRPC and projects them onto the off-chain mirror                                                                                 | single                                          |
+| `chain-indexer`    | Follows `zk_sla` events over gRPC and projects them onto the off-chain mirror                                                                                                                                                                                         | single                                          |
 
 Packages: `evidence` (the period-to-witness reduction shared by prover workers and the oracle), `shared-configs` (env schemas, queue and collection names), `shared-connections` (MongoDB, RabbitMQ with dead-lettering, schema bootstrap), `shared-entities` (domain types), `shared-utils` (logging, AES-256-GCM sealing, HMAC pseudonyms, statistics), `datasets` (Kaggle adapters and synthetic generators), and `sui-client` (gRPC transactions and events).
 
@@ -116,6 +116,8 @@ pnpm datasets:fetch   # needs the Kaggle CLI and credentials; writes ./data
 Without the CSVs, every service falls back to deterministic synthetic data with the same schema and value ranges ([packages/datasets/src/synthetic.ts](packages/datasets/src/synthetic.ts)).
 
 ## Running
+
+`@zk-sla/circuits` comes from the private zk-circuits repository. Image builds read it with a token that has read access to that repository: export it as `ZK_CIRCUITS_TOKEN` before `docker compose build`, and store it as the `ZK_CIRCUITS_TOKEN` secret for CI.
 
 ```bash
 cp .env.example .env                      # replace secrets outside local dev

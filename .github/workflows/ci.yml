@@ -25,6 +25,8 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      - name: Read access to the private circuits repository
+        run: git config --global url."https://x-access-token:${{ secrets.ZK_CIRCUITS_TOKEN }}@github.com/Shaker-Genopole/zk-circuits".insteadOf "https://github.com/Shaker-Genopole/zk-circuits"
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
       - run: pnpm build
@@ -61,6 +63,7 @@ jobs:
         with:
           context: .
           build-args: SERVICE=${{ matrix.service }}
+          secrets: zk_circuits_token=${{ secrets.ZK_CIRCUITS_TOKEN }}
           push: ${{ github.event_name != 'pull_request' }}
           tags: |
             ghcr.io/shaker-genopole/${{ matrix.service }}:latest
