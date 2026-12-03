@@ -1,0 +1,32 @@
+[project]
+name = "zk-sla-edge"
+version = "0.1.0"
+description = "Virtual ESP32 medical sensors replaying Kaggle data, an edge gateway, and an MCP server exposing the edge services to LLM agents."
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = [
+  "flask>=3.0",
+  "pyyaml>=6.0",
+  "httpx>=0.27",
+  "mcp>=2.0",
+  "paho-mqtt>=2.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+zk-sla-simulator = "zk_sla_edge.simulator:main"
+zk-sla-gateway = "zk_sla_edge.gateway:main"
+zk-sla-edge-mcp = "zk_sla_edge.mcp_server:main"
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["zk_sla_edge"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
