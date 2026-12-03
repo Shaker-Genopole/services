@@ -5,6 +5,7 @@ import { CollectionName, QueueName, loadConfig, secretsShape, suiShape } from '@
 import { Broker, connectMongo } from '@zk-sla/shared-connections';
 import type {
   Agreement,
+  AttestationRecord,
   DeploymentRecord,
   OfferRecord,
   PeriodRecord,
@@ -62,6 +63,12 @@ const store: Store = {
     ).map((d) => ({ deviceRef: d.meta.deviceRef, ts: d.ts.getTime(), latencyMs: d.latencyMs })),
   request: (id) => db.collection<RequestRecord>(CollectionName.REQUESTS).findOne({ _id: id }),
   offer: (id) => db.collection<OfferRecord>(CollectionName.OFFERS).findOne({ _id: id }),
+  attestedCommitment: async (agreementId, period) =>
+    (
+      await db
+        .collection<AttestationRecord>(CollectionName.ATTESTATIONS)
+        .findOne({ _id: `${agreementId}:${period}` })
+    )?.metricsCommitment ?? null,
   markProving: async (agreementId, period, jobId) => {
     await db
       .collection<PeriodRecord>(CollectionName.PERIODS)
