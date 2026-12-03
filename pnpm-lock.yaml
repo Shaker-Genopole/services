@@ -108,11 +108,41 @@ importers:
         specifier: ^4.3.6
         version: 4.6.7
 
+  apps/oracle:
+    dependencies:
+      '@zk-sla/circuits':
+        specifier: github:Shaker-Genopole/zk-circuits#main
+        version: https://codeload.github.com/Shaker-Genopole/zk-circuits/tar.gz/c450411175bc4315e03a16a8588e8461296fb90c
+      '@zk-sla/evidence':
+        specifier: workspace:*
+        version: link:../../packages/evidence
+      '@zk-sla/shared-configs':
+        specifier: workspace:*
+        version: link:../../packages/shared-configs
+      '@zk-sla/shared-connections':
+        specifier: workspace:*
+        version: link:../../packages/shared-connections
+      '@zk-sla/shared-entities':
+        specifier: workspace:*
+        version: link:../../packages/shared-entities
+      '@zk-sla/shared-utils':
+        specifier: workspace:*
+        version: link:../../packages/shared-utils
+      '@zk-sla/sui-client':
+        specifier: workspace:*
+        version: link:../../packages/sui-client
+      zod:
+        specifier: ^4.3.6
+        version: 4.6.7
+
   apps/prover-worker:
     dependencies:
       '@zk-sla/circuits':
         specifier: github:Shaker-Genopole/zk-circuits#main
         version: https://codeload.github.com/Shaker-Genopole/zk-circuits/tar.gz/c450411175bc4315e03a16a8588e8461296fb90c
+      '@zk-sla/evidence':
+        specifier: workspace:*
+        version: link:../../packages/evidence
       '@zk-sla/shared-configs':
         specifier: workspace:*
         version: link:../../packages/shared-configs
@@ -193,6 +223,12 @@ importers:
         version: 4.6.7
 
   packages/datasets: {}
+
+  packages/evidence:
+    dependencies:
+      '@zk-sla/shared-entities':
+        specifier: workspace:*
+        version: link:../shared-entities
 
   packages/shared-configs:
     dependencies:

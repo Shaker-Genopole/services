@@ -11,6 +11,7 @@ export default defineConfig({
       '@zk-sla/shared-entities': src('shared-entities'),
       '@zk-sla/shared-utils': src('shared-utils'),
       '@zk-sla/datasets': src('datasets'),
+      '@zk-sla/evidence': src('evidence'),
       '@zk-sla/sui-client': src('sui-client'),
       // prover-worker sources are imported by the gateway integration test
     },

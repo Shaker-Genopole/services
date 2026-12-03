@@ -14,12 +14,13 @@
     "dev": "node --watch --experimental-strip-types src/index.ts"
   },
   "dependencies": {
+    "@zk-sla/circuits": "github:Shaker-Genopole/zk-circuits#main",
+    "@zk-sla/evidence": "workspace:*",
     "@zk-sla/shared-configs": "workspace:*",
     "@zk-sla/shared-connections": "workspace:*",
     "@zk-sla/shared-entities": "workspace:*",
     "@zk-sla/shared-utils": "workspace:*",
     "@zk-sla/sui-client": "workspace:*",
-    "@zk-sla/circuits": "github:Shaker-Genopole/zk-circuits#main",
     "zod": "^4.3.6"
   }
 }

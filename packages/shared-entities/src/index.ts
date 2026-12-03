@@ -45,6 +45,8 @@ export interface Agreement {
   /** Public-input tag (decimal string), derived from `onChainId` or the local ID. */
   tag: string;
   deploymentCommitment?: string;
+  /** Sui `oracle::EvidenceBoard` object ID; proofs then settle against attested commitments. */
+  evidenceBoardId?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -141,6 +143,20 @@ export interface TelemetryAlert {
   value: number;
   sampledAt: number;
   edgeNodeId: string;
+}
+
+/** Evidence oracle: the period commitment attested by the gateway key. */
+export interface AttestationRecord {
+  _id: string; // `${agreementId}:${period}`
+  agreementId: string;
+  period: number;
+  metricsCommitment: string;
+  samples: number;
+  compliant: boolean;
+  gateway: string;
+  txDigest?: string;
+  gasUsedMist?: number;
+  attestedAt: Date;
 }
 
 export interface ProveSlaJob {

@@ -141,6 +141,7 @@ describe('runSlaJob', () => {
         submitted.push(p);
         return { digest: 'D1g3st', success: true, gasUsedMist: 2_345_000 };
       },
+      submitAttestedProof: async () => ({ digest: '', success: false, gasUsedMist: 0 }),
       proveOffer: async () => ({ digest: '', success: true, gasUsedMist: 0 }),
     };
     const ctx = context(
@@ -153,6 +154,36 @@ describe('runSlaJob', () => {
     const result = await runSlaJob(ctx, job);
     expect(result).toMatchObject({ status: 'submitted', txDigest: 'D1g3st', gasUsedMist: 2_345_000 });
     expect(submitted[0]).toMatchObject({ agreementId: `0x${'1'.repeat(64)}`, period: 0 });
+  });
+
+  test('refuses a proof that does not open the attested evidence', async () => {
+    const ctx = context(telemetry(() => 400), null, { attestedCommitment: async () => '12345' });
+    const result = await runSlaJob(ctx, job);
+    expect(result).toMatchObject({ status: 'failed', error: 'proof does not open the attested evidence commitment' });
+  });
+
+  test('settles through the oracle when the agreement has an evidence board', async () => {
+    const attested: unknown[] = [];
+    const chain: Chain = {
+      submitSlaProof: async () => ({ digest: '', success: false, gasUsedMist: 0 }),
+      submitAttestedProof: async (p) => {
+        attested.push(p);
+        return { digest: 'Att3st', success: true, gasUsedMist: 2_400_000 };
+      },
+      proveOffer: async () => ({ digest: '', success: true, gasUsedMist: 0 }),
+    };
+    const board = `0x${'b'.repeat(64)}`;
+    let commitment: string | null = null;
+    const ctx = context(telemetry(() => 400), chain, {
+      agreement: async () => ({ ...agreement, onChainId: `0x${'1'.repeat(64)}`, evidenceBoardId: board }),
+      attestedCommitment: async () => commitment,
+    });
+    expect(await runSlaJob(ctx, job)).toMatchObject({ status: 'failed', error: 'evidence not attested yet' });
+    // The oracle attests the commitment of the same telemetry; the proof now settles through the board.
+    commitment = (await runSlaJob(context(telemetry(() => 400)), job)).publicSignals![0]!;
+    const result = await runSlaJob(ctx, job);
+    expect(result).toMatchObject({ status: 'submitted', txDigest: 'Att3st' });
+    expect(attested[0]).toMatchObject({ boardId: board, period: 0 });
   });
 });
 

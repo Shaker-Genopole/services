@@ -29,6 +29,8 @@ export interface Store {
   request(id: string): Promise<RequestRecord | null>;
   offer(id: string): Promise<OfferRecord | null>;
   markProving(agreementId: string, period: number, jobId: string): Promise<void>;
+  /** Commitment attested by the evidence oracle for the period, if any. */
+  attestedCommitment?(agreementId: string, period: number): Promise<string | null>;
 }
 
 export interface Chain {
@@ -36,6 +38,12 @@ export interface Chain {
     agreementId: string;
     period: number;
     metricsCommitment: string;
+    proofHex: string;
+  }): Promise<ExecutionReceipt>;
+  submitAttestedProof(p: {
+    boardId: string;
+    agreementId: string;
+    period: number;
     proofHex: string;
   }): Promise<ExecutionReceipt>;
   proveOffer(p: { requestId: string; offerId: string; proofHex: string }): Promise<ExecutionReceipt>;
@@ -108,6 +116,12 @@ export async function runSlaJob(ctx: JobContext, job: ProveSlaJob): Promise<Prov
     return { ...common, status: 'non_compliant', verdict, completedAt: Date.now() };
   }
 
+  // The oracle pins the period's evidence: a proof over other telemetry would be refused on chain.
+  const attested = (await ctx.store.attestedCommitment?.(agreement._id, job.period)) ?? null;
+  if (attested === null && agreement.evidenceBoardId) {
+    return fail('evidence not attested yet'); // the scheduler re-queues failed periods
+  }
+
   const proof = await ctx.prover.prove(CIRCUITS.SLA_COMPLIANCE, input);
   const { valid, verifyMs } = await ctx.prover.verify(
     CIRCUITS.SLA_COMPLIANCE,
@@ -115,6 +129,9 @@ export async function runSlaJob(ctx: JobContext, job: ProveSlaJob): Promise<Prov
     proof.publicSignals,
   );
   if (!valid) return fail('locally generated proof failed verification');
+  if (attested !== null && attested !== proof.publicSignals[0]) {
+    return fail('proof does not open the attested evidence commitment');
+  }
 
   const result: ProveResult = {
     ...common,
@@ -129,12 +146,19 @@ export async function runSlaJob(ctx: JobContext, job: ProveSlaJob): Promise<Prov
   };
 
   if (ctx.chain && agreement.onChainId) {
-    const receipt = await ctx.chain.submitSlaProof({
-      agreementId: agreement.onChainId,
-      period: job.period,
-      metricsCommitment: proof.publicSignals[0]!,
-      proofHex: proof.sui.proofHex,
-    });
+    const receipt = agreement.evidenceBoardId
+      ? await ctx.chain.submitAttestedProof({
+          boardId: agreement.evidenceBoardId,
+          agreementId: agreement.onChainId,
+          period: job.period,
+          proofHex: proof.sui.proofHex,
+        })
+      : await ctx.chain.submitSlaProof({
+          agreementId: agreement.onChainId,
+          period: job.period,
+          metricsCommitment: proof.publicSignals[0]!,
+          proofHex: proof.sui.proofHex,
+        });
     Object.assign(result, {
       status: receipt.success ? 'submitted' : 'failed',
       txDigest: receipt.digest,

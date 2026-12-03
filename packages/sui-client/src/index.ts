@@ -89,6 +89,50 @@ export class SuiSlaClient {
     return this.execute(tx);
   }
 
+  /**
+   * `zk_sla::oracle::attest`, signed by an authorised gateway key: pins the
+   * period's metrics commitment before the provider can prove it.
+   */
+  async attestEvidence(p: {
+    boardId: string;
+    agreementId: string;
+    period: number;
+    metricsCommitment: string;
+    samples: number;
+  }) {
+    const tx = new Transaction();
+    tx.moveCall({
+      target: `${this.cfg.packageId}::oracle::attest`,
+      arguments: [
+        tx.object(p.boardId),
+        tx.object(p.agreementId),
+        tx.pure.u64(p.period),
+        tx.pure.u256(BigInt(p.metricsCommitment)),
+        tx.pure.u64(p.samples),
+        tx.object.clock(),
+      ],
+    });
+    return this.execute(tx);
+  }
+
+  /** `zk_sla::oracle::submit_attested_proof`, transferring the period reward to the provider. */
+  async submitAttestedProof(p: { boardId: string; agreementId: string; period: number; proofHex: string }) {
+    const tx = new Transaction();
+    const reward = tx.moveCall({
+      target: `${this.cfg.packageId}::oracle::submit_attested_proof`,
+      arguments: [
+        tx.object(p.boardId),
+        tx.object(p.agreementId),
+        tx.object(this.cfg.registryId),
+        tx.pure.u64(p.period),
+        tx.pure.vector('u8', hexBytes(p.proofHex)),
+        tx.object.clock(),
+      ],
+    });
+    tx.transferObjects([reward], this.requireSigner().toSuiAddress());
+    return this.execute(tx);
+  }
+
   /** `zk_sla::negotiation::prove_offer`. */
   async proveOffer(p: { requestId: string; offerId: string; proofHex: string }) {
     const tx = new Transaction();
@@ -105,7 +149,7 @@ export class SuiSlaClient {
   }
 
   /** Pages through events emitted by `module` of the package, oldest first. */
-  async listEvents(module: 'sla' | 'negotiation' | 'verifier', after: string | null, limit = 50) {
+  async listEvents(module: 'sla' | 'oracle' | 'negotiation' | 'verifier', after: string | null, limit = 50) {
     const page = await this.client.listEvents({
       filter: { emitModule: `${this.cfg.packageId}::${module}` },
       after,
