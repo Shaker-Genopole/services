@@ -70,6 +70,26 @@ services:
       resources:
         limits: { cpus: '2', memory: 2g }
 
+  oracle:
+    <<: *service
+    build: { <<: *build, args: { SERVICE: oracle } }
+    image: ghcr.io/shaker-genopole/oracle:local
+
+  # AWS IoT Core bridge: needs AWS credentials and the bridge certificate in ./iot
+  iot-bridge:
+    <<: *service
+    profiles: [aws]
+    build: { <<: *build, args: { SERVICE: iot-bridge } }
+    image: ghcr.io/shaker-genopole/iot-bridge:local
+    environment:
+      PORT: 8082
+      INGEST_URL: http://telemetry-ingest:8081
+      AWS_IOT_CERT_FILE: /iot/certificate.pem
+      AWS_IOT_KEY_FILE: /iot/private.key
+      AWS_IOT_ROOT_CA_FILE: /iot/AmazonRootCA1.pem
+    ports: ['8082:8082']
+    volumes: ['./iot:/iot:ro']
+
   chain-indexer:
     <<: *service
     profiles: [chain]
@@ -117,6 +137,29 @@ services:
       DEVICES: '[{"deviceId":"cgm-ward-b-07","kind":"cgm","intervalSec":60},{"deviceId":"temp-ward-b-07","kind":"temperature","intervalSec":30},{"deviceId":"bp-ward-b-07","kind":"blood_pressure","intervalSec":60}]'
     volumes: ['demo-shared:/shared:ro', './data:/data:ro']
     depends_on: [edge-icu]
+
+  # ---- edge: virtual ESP32 sensors replaying Kaggle data, polled by a Python gateway
+  edge-sim:
+    profiles: [edge]
+    build: { context: ./edge }
+    image: ghcr.io/shaker-genopole/edge:local
+    ports: ['5000:5000']
+    volumes: ['./data:/data:ro']
+
+  edge-gateway:
+    profiles: [edge]
+    image: ghcr.io/shaker-genopole/edge:local
+    env_file: .env
+    command:
+      - sh
+      - -c
+      - >-
+        while [ ! -f /shared/agreement-id ]; do sleep 3; done;
+        exec zk-sla-gateway --simulator http://edge-sim:5000 --uplink ingest
+        --ingest http://telemetry-ingest:8081 --edge-node edge-icu --edge-key dev-edge-icu-key
+        --pseudonym-key "$$PSEUDONYM_KEY" --agreement "$$(cat /shared/agreement-id)"
+    volumes: ['demo-shared:/shared:ro']
+    depends_on: [edge-sim, telemetry-ingest]
 
 volumes:
   mongo-data:
