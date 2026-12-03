@@ -14,7 +14,7 @@
     "dev": "node --watch --experimental-strip-types src/index.ts"
   },
   "dependencies": {
-    "@zk-sla/circuits": "github:Shaker-Genopole/zk-circuits#main",
+    "@zk-sla/circuits": "git+https://github.com/Shaker-Genopole/zk-circuits.git#main",
     "@zk-sla/evidence": "workspace:*",
     "@zk-sla/shared-configs": "workspace:*",
     "@zk-sla/shared-connections": "workspace:*",
