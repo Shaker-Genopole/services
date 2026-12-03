@@ -12,7 +12,7 @@
 //          processes (the horizontal scaling of prover-worker)
 import { fork } from 'node:child_process';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { cpus, totalmem, platform, release } from 'node:os';
+import { availableParallelism, cpus, totalmem, platform, release } from 'node:os';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { parseArgs } from 'node:util';
@@ -195,8 +195,9 @@ async function provers() {
       await ch.deleteQueue(q).catch(() => undefined);
       await ch.assertQueue(q, { durable: true });
     }
+    const threads = Math.max(1, Math.floor(availableParallelism() / workers));
     const pool = await Promise.all(
-      Array.from({ length: workers }, (_, i) => spawn('prover-worker.mjs', [values.amqp, `w${i}`])),
+      Array.from({ length: workers }, (_, i) => spawn('prover-worker.mjs', [values.amqp, `w${i}`, String(threads)])),
     );
     const results = [];
     await ch.consume('bench.prove.result', (m) => {
@@ -219,6 +220,7 @@ async function provers() {
     const e2e = quantiles(results.map((r) => r.doneAt - r.enqueuedAt));
     rows.push({
       workers,
+      threads_per_worker: threads,
       jobs: JOBS,
       valid: results.filter((r) => r.valid).length,
       makespan_s: round(makespan),
