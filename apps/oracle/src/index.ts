@@ -41,7 +41,9 @@ const telemetry = db.collection<TelemetryDocument>(CollectionName.TELEMETRY);
 
 async function attestAgreement(a: Agreement, now: number) {
   const done = new Set(
-    (await attestations.find({ agreementId: a._id }, { projection: { period: 1 } }).toArray()).map((r) => r.period),
+    (await attestations.find({ agreementId: a._id }, { projection: { period: 1 } }).toArray()).map(
+      (r) => r.period,
+    ),
   );
   const due = periodsToAttest(a, done, now);
   if (!due.length) return;
@@ -57,7 +59,11 @@ async function attestAgreement(a: Agreement, now: number) {
         { projection: { ts: 1, latencyMs: 1, 'meta.deviceRef': 1 } },
       )
       .toArray();
-    const samples = docs.map((d) => ({ deviceRef: d.meta.deviceRef, ts: d.ts.getTime(), latencyMs: d.latencyMs }));
+    const samples = docs.map((d) => ({
+      deviceRef: d.meta.deviceRef,
+      ts: d.ts.getTime(),
+      latencyMs: d.latencyMs,
+    }));
     const evidence = periodEvidence(a, deployment, samples, period);
     if (!evidence) {
       logger.info({ agreementId: a._id, period }, 'too little telemetry to attest yet');
@@ -91,7 +97,10 @@ async function attestAgreement(a: Agreement, now: number) {
     await attestations.insertOne(record).catch((err: { code?: number }) => {
       if (err.code !== 11000) throw err;
     });
-    logger.info({ agreementId: a._id, period, compliant: evidence.compliant, tx: record.txDigest }, 'period attested');
+    logger.info(
+      { agreementId: a._id, period, compliant: evidence.compliant, tx: record.txDigest },
+      'period attested',
+    );
   }
 }
 
@@ -103,7 +112,9 @@ onShutdown(logger, async () => {
 while (running) {
   const now = Date.now();
   for (const a of await agreements.find({ status: 'active' }).toArray()) {
-    await attestAgreement(a, now).catch((err) => logger.error({ err, agreementId: a._id }, 'attestation failed'));
+    await attestAgreement(a, now).catch((err) =>
+      logger.error({ err, agreementId: a._id }, 'attestation failed'),
+    );
   }
   await sleep(cfg.ORACLE_TICK_MS);
 }

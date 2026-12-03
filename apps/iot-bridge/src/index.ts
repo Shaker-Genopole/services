@@ -40,10 +40,15 @@ const cfg = loadConfig({
 const logger = createLogger(cfg.SERVICE_NAME, cfg.LOG_LEVEL);
 
 const { client, db } = await connectMongo(cfg.MONGODB_URI, cfg.DATABASE_NAME, logger);
-const thingsCol = db.collection<{ _id: string; agreementId: string; kind: ThingBinding['kind']; certificateArn: string }>(
-  CollectionName.THINGS,
+const thingsCol = db.collection<{
+  _id: string;
+  agreementId: string;
+  kind: ThingBinding['kind'];
+  certificateArn: string;
+}>(CollectionName.THINGS);
+const presence = db.collection<{ thingName: string; connected: boolean; timestamp: number }>(
+  CollectionName.PRESENCE,
 );
-const presence = db.collection<{ thingName: string; connected: boolean; timestamp: number }>(CollectionName.PRESENCE);
 await presence.createIndex({ thingName: 1, timestamp: 1 });
 
 const endpoint = cfg.AWS_IOT_ENDPOINT ?? (await IotRegistry.dataEndpoint(cfg.AWS_REGION));
@@ -60,7 +65,8 @@ const registry = IotRegistry.create(
 
 // Bindings are cached in memory and refreshed on provisioning.
 const bindings = new Map<string, ThingBinding>();
-for (const t of await thingsCol.find().toArray()) bindings.set(t._id, { agreementId: t.agreementId, kind: t.kind });
+for (const t of await thingsCol.find().toArray())
+  bindings.set(t._id, { agreementId: t.agreementId, kind: t.kind });
 const things: ThingStore = {
   save: async (t) => {
     await thingsCol.updateOne({ _id: t._id }, { $set: t }, { upsert: true });
@@ -75,7 +81,10 @@ const things: ThingStore = {
 
 const availability = new AvailabilityTracker();
 const since = Date.now() - 7 * 86_400_000;
-for (const e of await presence.find({ timestamp: { $gte: since } }).sort({ timestamp: 1 }).toArray()) {
+for (const e of await presence
+  .find({ timestamp: { $gte: since } })
+  .sort({ timestamp: 1 })
+  .toArray()) {
   availability.record(e);
 }
 
@@ -97,9 +106,12 @@ if (cfg.AWS_IOT_CERT_FILE && cfg.AWS_IOT_KEY_FILE) {
   });
   mqttClient.on('connect', () => {
     logger.info({ endpoint }, 'connected to aws iot core');
-    mqttClient!.subscribe(['$aws/events/presence/connected/+', '$aws/events/presence/disconnected/+', 'sla/+/telemetry'], {
-      qos: 1,
-    });
+    mqttClient!.subscribe(
+      ['$aws/events/presence/connected/+', '$aws/events/presence/disconnected/+', 'sla/+/telemetry'],
+      {
+        qos: 1,
+      },
+    );
   });
   mqttClient.on('error', (err) => logger.error({ err }, 'mqtt error'));
   mqttClient.on('message', (topic, payload) => {
@@ -114,7 +126,9 @@ if (cfg.AWS_IOT_CERT_FILE && cfg.AWS_IOT_KEY_FILE) {
     if (reading) forwarder.push(reading);
   });
 } else {
-  logger.warn('AWS_IOT_CERT_FILE / AWS_IOT_KEY_FILE not set: device management API only, no telemetry consumer');
+  logger.warn(
+    'AWS_IOT_CERT_FILE / AWS_IOT_KEY_FILE not set: device management API only, no telemetry consumer',
+  );
 }
 
 const flusher = setInterval(async () => {

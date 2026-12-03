@@ -157,9 +157,16 @@ describe('runSlaJob', () => {
   });
 
   test('refuses a proof that does not open the attested evidence', async () => {
-    const ctx = context(telemetry(() => 400), null, { attestedCommitment: async () => '12345' });
+    const ctx = context(
+      telemetry(() => 400),
+      null,
+      { attestedCommitment: async () => '12345' },
+    );
     const result = await runSlaJob(ctx, job);
-    expect(result).toMatchObject({ status: 'failed', error: 'proof does not open the attested evidence commitment' });
+    expect(result).toMatchObject({
+      status: 'failed',
+      error: 'proof does not open the attested evidence commitment',
+    });
   });
 
   test('settles through the oracle when the agreement has an evidence board', async () => {
@@ -174,10 +181,14 @@ describe('runSlaJob', () => {
     };
     const board = `0x${'b'.repeat(64)}`;
     let commitment: string | null = null;
-    const ctx = context(telemetry(() => 400), chain, {
-      agreement: async () => ({ ...agreement, onChainId: `0x${'1'.repeat(64)}`, evidenceBoardId: board }),
-      attestedCommitment: async () => commitment,
-    });
+    const ctx = context(
+      telemetry(() => 400),
+      chain,
+      {
+        agreement: async () => ({ ...agreement, onChainId: `0x${'1'.repeat(64)}`, evidenceBoardId: board }),
+        attestedCommitment: async () => commitment,
+      },
+    );
     expect(await runSlaJob(ctx, job)).toMatchObject({ status: 'failed', error: 'evidence not attested yet' });
     // The oracle attests the commitment of the same telemetry; the proof now settles through the board.
     commitment = (await runSlaJob(context(telemetry(() => 400)), job)).publicSignals![0]!;

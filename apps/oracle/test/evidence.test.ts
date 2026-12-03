@@ -1,5 +1,11 @@
 import { afterAll, describe, expect, test } from 'vitest';
-import { CIRCUITS, Prover, buildSlaComplianceInput, deploymentCommitment, deploymentSecrets } from '@zk-sla/circuits';
+import {
+  CIRCUITS,
+  Prover,
+  buildSlaComplianceInput,
+  deploymentCommitment,
+  deploymentSecrets,
+} from '@zk-sla/circuits';
 import { summarisePeriod, type Sample } from '@zk-sla/evidence';
 import type { Agreement, DeploymentDescription } from '@zk-sla/shared-entities';
 import { pseudonymize } from '@zk-sla/shared-utils';

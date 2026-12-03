@@ -20,7 +20,12 @@ const slaSchema = z.object({
 });
 
 export interface ThingStore {
-  save(t: { _id: string; agreementId: string; kind: (typeof kinds)[number]; certificateArn: string }): Promise<void>;
+  save(t: {
+    _id: string;
+    agreementId: string;
+    kind: (typeof kinds)[number];
+    certificateArn: string;
+  }): Promise<void>;
   remove(thingName: string): Promise<void>;
   byAgreement(agreementId: string): Promise<Array<{ _id: string }>>;
 }
@@ -50,7 +55,8 @@ export function createBridgeApp(deps: BridgeDeps): Express {
   // Provision a device: the certificate and private key are returned once and never stored.
   app.post('/iot/things', async (req, res) => {
     const parsed = provisionSchema.safeParse(req.body);
-    if (!parsed.success) return void res.status(400).json({ error: 'invalid request', issues: parsed.error.issues });
+    if (!parsed.success)
+      return void res.status(400).json({ error: 'invalid request', issues: parsed.error.issues });
     try {
       const thing = await deps.registry.provision(parsed.data);
       await deps.things.save({
@@ -67,7 +73,8 @@ export function createBridgeApp(deps: BridgeDeps): Express {
   });
 
   app.delete('/iot/things/:thingName', async (req, res) => {
-    if (!THING_NAME.test(req.params.thingName)) return void res.status(400).json({ error: 'invalid thing name' });
+    if (!THING_NAME.test(req.params.thingName))
+      return void res.status(400).json({ error: 'invalid thing name' });
     try {
       const out = await deps.registry.decommission(req.params.thingName);
       await deps.things.remove(req.params.thingName);
@@ -108,7 +115,9 @@ export function createBridgeApp(deps: BridgeDeps): Express {
       thingName: t._id,
       availabilityBp: deps.availability.availabilityBp(t._id, q.data.from, to),
     }));
-    const mean = devices.length ? Math.floor(devices.reduce((s, d) => s + d.availabilityBp, 0) / devices.length) : 0;
+    const mean = devices.length
+      ? Math.floor(devices.reduce((s, d) => s + d.availabilityBp, 0) / devices.length)
+      : 0;
     res.json({ agreementId: q.data.agreementId, from: q.data.from, to, meanAvailabilityBp: mean, devices });
   });
 

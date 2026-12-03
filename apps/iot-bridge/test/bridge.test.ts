@@ -34,7 +34,10 @@ const iotResponses = {
 describe('IotRegistry', () => {
   test('provisions a thing with its own certificate and the least-privilege policy', async () => {
     const iot = fakeIot(iotResponses);
-    const registry = new IotRegistry(iot.api, fakeIot().api, { thingPolicy: 'zk-sla-device', thingGroup: 'icu' });
+    const registry = new IotRegistry(iot.api, fakeIot().api, {
+      thingPolicy: 'zk-sla-device',
+      thingGroup: 'icu',
+    });
     const thing = await registry.provision({ thingName: 'ecg-icu-03', agreementId: 'sla-1', kind: 'ecg' });
     expect(iot.calls.map((c) => c.name)).toEqual([
       'CreateThing',
@@ -50,7 +53,9 @@ describe('IotRegistry', () => {
 
   test('rejects thing names AWS IoT would refuse', async () => {
     const registry = new IotRegistry(fakeIot().api, fakeIot().api, { thingPolicy: 'p' });
-    await expect(registry.provision({ thingName: 'bed 3/ecg', agreementId: 'a', kind: 'ecg' })).rejects.toThrow();
+    await expect(
+      registry.provision({ thingName: 'bed 3/ecg', agreementId: 'a', kind: 'ecg' }),
+    ).rejects.toThrow();
   });
 
   test('decommissions in reverse: detach, deactivate, delete certificate, delete thing', async () => {
@@ -71,7 +76,11 @@ describe('IotRegistry', () => {
   test('writes the SLA terms to the named Device Shadow', async () => {
     const data = fakeIot();
     const registry = new IotRegistry(fakeIot().api, data.api, { thingPolicy: 'p' });
-    await registry.configureSla('ecg-icu-03', { agreementId: 'sla-1', maxLatencyMs: 2000, maxIntervalSec: 300 });
+    await registry.configureSla('ecg-icu-03', {
+      agreementId: 'sla-1',
+      maxLatencyMs: 2000,
+      maxIntervalSec: 300,
+    });
     const { thingName, shadowName, payload } = data.calls[0]!.input;
     expect({ thingName, shadowName }).toEqual({ thingName: 'ecg-icu-03', shadowName: 'sla' });
     expect(JSON.parse(new TextDecoder().decode(payload)).state.desired.sla.maxLatencyMs).toBe(2000);
@@ -102,7 +111,8 @@ describe('AvailabilityTracker', () => {
 });
 
 describe('telemetry', () => {
-  const binding = (name: string) => (name === 'ecg-icu-03' ? { agreementId: 'sla-1', kind: 'ecg' as const } : undefined);
+  const binding = (name: string) =>
+    name === 'ecg-icu-03' ? { agreementId: 'sla-1', kind: 'ecg' as const } : undefined;
 
   test('pseudonymises the thing name before readings leave the bridge', () => {
     const r = toReading(
@@ -123,7 +133,9 @@ describe('telemetry', () => {
   });
 
   test('drops unknown devices and malformed payloads', () => {
-    expect(toReading('sla/other/telemetry', Buffer.from('{"sampledAt":1,"value":1}'), binding, KEY)).toBeNull();
+    expect(
+      toReading('sla/other/telemetry', Buffer.from('{"sampledAt":1,"value":1}'), binding, KEY),
+    ).toBeNull();
     expect(toReading('sla/ecg-icu-03/telemetry', Buffer.from('not json'), binding, KEY)).toBeNull();
     expect(toReading('sla/ecg-icu-03/telemetry', Buffer.from('{"value":"x"}'), binding, KEY)).toBeNull();
   });
@@ -131,7 +143,9 @@ describe('telemetry', () => {
   test('keeps readings buffered while ingest is down', async () => {
     let up = false;
     const post = (async () =>
-      up ? new Response(JSON.stringify({ accepted: 1 }), { status: 202 }) : new Response('', { status: 503 })) as typeof fetch;
+      up
+        ? new Response(JSON.stringify({ accepted: 1 }), { status: 202 })
+        : new Response('', { status: 503 })) as typeof fetch;
     const f = new IngestForwarder('http://ingest', 'aws-iot-bridge', 'k'.repeat(16), 10, post);
     f.push({ agreementId: 'a', deviceRef: 'f'.repeat(32), kind: 'ecg', sampledAt: 1, value: 1 });
     expect(await f.flush()).toBeNull();
@@ -153,13 +167,22 @@ describe('bridge API', () => {
     };
   };
 
-  async function call(app: ReturnType<typeof createBridgeApp>, method: string, path: string, body?: unknown, auth = true) {
+  async function call(
+    app: ReturnType<typeof createBridgeApp>,
+    method: string,
+    path: string,
+    body?: unknown,
+    auth = true,
+  ) {
     const server = app.listen(0);
     const port = (server.address() as { port: number }).port;
     try {
       const res = await fetch(`http://127.0.0.1:${port}${path}`, {
         method,
-        headers: { 'content-type': 'application/json', ...(auth ? { authorization: `Bearer ${'a'.repeat(16)}` } : {}) },
+        headers: {
+          'content-type': 'application/json',
+          ...(auth ? { authorization: `Bearer ${'a'.repeat(16)}` } : {}),
+        },
         body: body ? JSON.stringify(body) : undefined,
       });
       return { status: res.status, body: await res.json() };
@@ -179,8 +202,22 @@ describe('bridge API', () => {
       logger: createLogger('test', 'silent'),
       now: () => 10_000,
     });
-    expect((await call(app, 'POST', '/iot/things', { thingName: 'ecg-icu-03', agreementId: 'sla-1', kind: 'ecg' }, false)).status).toBe(401);
-    const created = await call(app, 'POST', '/iot/things', { thingName: 'ecg-icu-03', agreementId: 'sla-1', kind: 'ecg' });
+    expect(
+      (
+        await call(
+          app,
+          'POST',
+          '/iot/things',
+          { thingName: 'ecg-icu-03', agreementId: 'sla-1', kind: 'ecg' },
+          false,
+        )
+      ).status,
+    ).toBe(401);
+    const created = await call(app, 'POST', '/iot/things', {
+      thingName: 'ecg-icu-03',
+      agreementId: 'sla-1',
+      kind: 'ecg',
+    });
     expect(created.status).toBe(201);
     expect(things.rows.get('ecg-icu-03')).toMatchObject({ agreementId: 'sla-1', certificateArn: certArn });
 
@@ -189,7 +226,15 @@ describe('bridge API', () => {
     const a = await call(app, 'GET', '/iot/availability?agreementId=sla-1&from=0');
     expect(a.body).toMatchObject({ meanAvailabilityBp: 9_950, devices: [{ thingName: 'ecg-icu-03' }] });
 
-    expect((await call(app, 'PUT', '/iot/things/ecg-icu-03/sla', { agreementId: 'sla-1', maxLatencyMs: 2000, maxIntervalSec: 300 })).status).toBe(202);
+    expect(
+      (
+        await call(app, 'PUT', '/iot/things/ecg-icu-03/sla', {
+          agreementId: 'sla-1',
+          maxLatencyMs: 2000,
+          maxIntervalSec: 300,
+        })
+      ).status,
+    ).toBe(202);
     expect((await call(app, 'DELETE', '/iot/things/ecg-icu-03')).body).toEqual({ certificates: 1 });
     expect(things.rows.size).toBe(0);
   });

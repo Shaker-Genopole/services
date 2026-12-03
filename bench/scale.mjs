@@ -24,7 +24,10 @@ const { positionals, values } = parseArgs({
     data: { type: 'string', default: join(ROOT, 'data') },
     amqp: { type: 'string', default: 'amqp://guest:guest@localhost:5672' },
     out: { type: 'string', default: join(ROOT, '..', 'zk-circuits', 'benchmark', 'results') },
-    inputs: { type: 'string', default: join(ROOT, '..', 'zk-circuits', 'benchmark', 'inputs', 'sla_compliance') },
+    inputs: {
+      type: 'string',
+      default: join(ROOT, '..', 'zk-circuits', 'benchmark', 'inputs', 'sla_compliance'),
+    },
   },
 });
 const which = positionals[0] ?? 'all';
@@ -39,7 +42,11 @@ function spawn(script, args) {
   });
 }
 const stop = (children) =>
-  Promise.all(children.map((c) => new Promise((r) => (c.exitCode !== null ? r() : (c.once('exit', r), c.kill('SIGTERM'))))));
+  Promise.all(
+    children.map(
+      (c) => new Promise((r) => (c.exitCode !== null ? r() : (c.once('exit', r), c.kill('SIGTERM')))),
+    ),
+  );
 
 // ---- E1: broker -------------------------------------------------------------------
 const ask = (child, msg) =>
@@ -71,9 +78,13 @@ async function broker() {
         for (let i = p; i < TOTAL; i += PUBLISHERS) {
           const now = Date.now();
           const readings = batches[i % batches.length].map((r) => ({ ...r, sampledAt: now }));
-          const ok = ch.sendToQueue(q, Buffer.from(JSON.stringify({ edgeNodeId: 'bench-edge', sentAt: now, readings })), {
-            persistent: true,
-          });
+          const ok = ch.sendToQueue(
+            q,
+            Buffer.from(JSON.stringify({ edgeNodeId: 'bench-edge', sentAt: now, readings })),
+            {
+              persistent: true,
+            },
+          );
           if (!ok) await new Promise((r) => ch.once('drain', r));
         }
         await ch.waitForConfirms();
@@ -119,7 +130,9 @@ async function ingest() {
   const DURATION_MS = 8_000;
   for (const replicas of [1, 2, 4]) {
     const ports = Array.from({ length: replicas }, (_, i) => 18_100 + i);
-    const servers = await Promise.all(ports.map((p) => spawn('ingest-server.mjs', [String(p), mongo.getUri()])));
+    const servers = await Promise.all(
+      ports.map((p) => spawn('ingest-server.mjs', [String(p), mongo.getUri()])),
+    );
     for (const concurrency of [8, 32, 128, 512]) {
       const latencies = [];
       let ok = 0;
@@ -182,7 +195,13 @@ async function provers() {
     .filter(
       (p) =>
         evaluateSla(
-          buildSlaComplianceInput({ slaTag: 1n, periodId: p.id, terms: p.terms, telemetry: p.telemetry, deployment: dep }),
+          buildSlaComplianceInput({
+            slaTag: 1n,
+            periodId: p.id,
+            terms: p.terms,
+            telemetry: p.telemetry,
+            deployment: dep,
+          }),
         ).compliant,
     );
   const JOBS = 64;
@@ -197,7 +216,9 @@ async function provers() {
     }
     const threads = Math.max(1, Math.floor(availableParallelism() / workers));
     const pool = await Promise.all(
-      Array.from({ length: workers }, (_, i) => spawn('prover-worker.mjs', [values.amqp, `w${i}`, String(threads)])),
+      Array.from({ length: workers }, (_, i) =>
+        spawn('prover-worker.mjs', [values.amqp, `w${i}`, String(threads)]),
+      ),
     );
     const results = [];
     await ch.consume('bench.prove.result', (m) => {
@@ -233,7 +254,14 @@ async function provers() {
       e2e_p95_ms: e2e.p95,
     });
     for (const r of results) {
-      perJob.push({ workers, job: r.jobId, worker: r.workerId, queue_wait_ms: r.startedAt - r.enqueuedAt, service_ms: r.doneAt - r.startedAt, e2e_ms: r.doneAt - r.enqueuedAt });
+      perJob.push({
+        workers,
+        job: r.jobId,
+        worker: r.workerId,
+        queue_wait_ms: r.startedAt - r.enqueuedAt,
+        service_ms: r.doneAt - r.startedAt,
+        e2e_ms: r.doneAt - r.enqueuedAt,
+      });
     }
     console.log('[provers]', rows.at(-1));
     await stop(pool);

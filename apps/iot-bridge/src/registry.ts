@@ -76,7 +76,9 @@ export class IotRegistry {
 
   /** `iot:Data-ATS` endpoint devices and the bridge connect to. */
   static async dataEndpoint(region: string): Promise<string> {
-    const out = await new IoTClient({ region }).send(new DescribeEndpointCommand({ endpointType: 'iot:Data-ATS' }));
+    const out = await new IoTClient({ region }).send(
+      new DescribeEndpointCommand({ endpointType: 'iot:Data-ATS' }),
+    );
     return out.endpointAddress!;
   }
 
@@ -95,7 +97,9 @@ export class IotRegistry {
       );
     }
     const cert = await this.iot.send(new CreateKeysAndCertificateCommand({ setAsActive: true }));
-    await this.iot.send(new AttachPolicyCommand({ policyName: this.opts.thingPolicy, target: cert.certificateArn }));
+    await this.iot.send(
+      new AttachPolicyCommand({ policyName: this.opts.thingPolicy, target: cert.certificateArn }),
+    );
     await this.iot.send(
       new AttachThingPrincipalCommand({ thingName: req.thingName, principal: cert.certificateArn }),
     );

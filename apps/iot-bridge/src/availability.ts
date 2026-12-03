@@ -60,5 +60,9 @@ export function parsePresence(topic: string, payload: Buffer): PresenceEvent | n
   const m = /^\$aws\/events\/presence\/(connected|disconnected)\/(.+)$/.exec(topic);
   if (!m) return null;
   const body = JSON.parse(payload.toString()) as { clientId?: string; timestamp?: number };
-  return { thingName: body.clientId ?? m[2]!, connected: m[1] === 'connected', timestamp: body.timestamp ?? Date.now() };
+  return {
+    thingName: body.clientId ?? m[2]!,
+    connected: m[1] === 'connected',
+    timestamp: body.timestamp ?? Date.now(),
+  };
 }
