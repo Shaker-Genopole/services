@@ -64,15 +64,42 @@ flowchart TB
 | `scheduler`        | Detects finished SLA periods and enqueues proofs exactly once (idempotent claim), re-queues stale jobs, marks lapsed periods                                  | replicas (idempotent)                           |
 | `prover-worker`    | Aggregates period telemetry, opens the sealed deployment, checks the SLA, builds the witness, proves and verifies Groth16, and submits to Sui when configured | **horizontal**: `--scale prover-worker=N` / HPA |
 | `taskmanager`      | Persists results (proof ledger, period state, negotiation candidates), worker heartbeats and alerts                                                           | replicas                                        |
+| `oracle`           | Evidence oracle: attests each ended period's metrics commitment with the gateway key on `oracle::EvidenceBoard`, so a proof must open what ingest recorded | single (one signer)                             |
+| `iot-bridge`       | AWS IoT Core device management: provisions things with their own X.509 certificate and least-privilege policy, writes SLA terms to the `sla` Device Shadow, turns lifecycle events into availability, pseudonymises `sla/<thing>/telemetry` and forwards it to ingest | single (one MQTT subscriber)                    |
 | `chain-indexer`    | Follows `zk_sla` events over gRPC and projects them onto the off-chain mirror                                                                                 | single                                          |
 
-Packages: `shared-configs` (env schemas, queue and collection names), `shared-connections` (MongoDB, RabbitMQ with dead-lettering, schema bootstrap), `shared-entities` (domain types), `shared-utils` (logging, AES-256-GCM sealing, HMAC pseudonyms, statistics), `datasets` (Kaggle adapters and synthetic generators), and `sui-client` (gRPC transactions and events).
+Packages: `evidence` (the period-to-witness reduction shared by prover workers and the oracle), `shared-configs` (env schemas, queue and collection names), `shared-connections` (MongoDB, RabbitMQ with dead-lettering, schema bootstrap), `shared-entities` (domain types), `shared-utils` (logging, AES-256-GCM sealing, HMAC pseudonyms, statistics), `datasets` (Kaggle adapters and synthetic generators), and `sui-client` (gRPC transactions and events).
 
 ### Privacy boundaries
 
 - Edge agents send `deviceRef = HMAC(PSEUDONYM_KEY, deviceId)` only. Ingest rejects anything that is not a 32-hex pseudonym.
 - The deployment (device IDs, locations, sensor configuration, salt) is sealed with AES-256-GCM. Only its Poseidon commitment is published, and only prover workers hold `SEAL_KEY`.
 - Offer figures for negotiation are sealed the same way. Consumers see a label and a commitment.
+
+## Edge simulation and MCP
+
+[`edge/`](edge) is a Python package for the hospital side, built on the patterns of the ESP32 mock services and the MCP device servers:
+
+- `zk-sla-simulator`: virtual ESP32 sensors ([edge/devices.yaml](edge/devices.yaml)) with per-device `/api/devices/<id>/core/...` and `/device/capability` routes. They replay the Kaggle vitals and MIT-BIH beats. Faults (`offline`, `drop`, `delay`) reproduce SLA breaches.
+- `zk-sla-gateway`: polls the sensors on their intervals and uplinks either to telemetry-ingest (HMAC pseudonyms, the same as `shared-utils`) or to AWS IoT Core on `sla/<thing>/telemetry`.
+- `zk-sla-edge-mcp`: MCP server (stdio) for LLM agents with the tools `list_devices`, `device_capability`, `read_sensor`, `set_sleep`, `sleep_impact`, `sla_status`, `device_availability` and `inject_fault` (test benches only, `EDGE_ALLOW_FAULTS=1`).
+
+```bash
+cd edge && pip install -e .[dev] && pytest
+zk-sla-simulator --devices devices.yaml --data ../data
+docker compose --profile demo --profile edge up --build   # seed + Python edge gateway streaming the virtual sensors
+```
+
+## Scale benchmark
+
+[`bench/scale.mjs`](bench/scale.mjs) loads the services with Kaggle-derived traffic on a real RabbitMQ broker and a real `mongod`. It writes its CSVs next to the circuit benchmarks in `zk-circuits/benchmark/results`.
+
+```bash
+pnpm build
+node bench/scale.mjs broker    # queue throughput and latency vs 1-16 consumer processes
+node bench/scale.mjs ingest    # telemetry-ingest replicas x client concurrency, MongoDB time series
+node bench/scale.mjs provers   # SLA periods on RabbitMQ proven by 1-16 Groth16 worker processes
+```
 
 ## Datasets (Kaggle)
 
@@ -95,6 +122,7 @@ cp .env.example .env                      # replace secrets outside local dev
 docker compose up --build                 # core stack: gateway :8080, ingest :8081, RabbitMQ UI :15672
 docker compose --profile demo up --build  # + seed SLA/offer/request and two edge gateways streaming telemetry
 docker compose up --scale prover-worker=4 # scale the proving pool
+docker compose --profile aws up --build    # + AWS IoT bridge (AWS credentials, bridge certificate in ./iot)
 ```
 
 The demo SLA uses 2-minute periods. After the first period ends, the scheduler queues a proof and a worker proves it. `GET /api/kpis` then reports proof generation and verification time, proof size, SLA compliance rate, telemetry latency and gas.
