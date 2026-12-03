@@ -79,4 +79,6 @@ export const CollectionName = {
   CHAIN_EVENTS: 'chain_events',
   CURSORS: 'cursors',
   ATTESTATIONS: 'attestations',
+  THINGS: 'things',
+  PRESENCE: 'presence',
 } as const;
