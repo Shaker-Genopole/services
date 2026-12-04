@@ -1,7 +1,7 @@
 [project]
 name = "zk-sla-edge"
 version = "0.1.0"
-description = "Virtual ESP32 medical sensors replaying Kaggle data, an edge gateway, and an MCP server exposing the edge services to LLM agents."
+description = "Virtual ESP32 medical sensors replaying Kaggle data, an edge gateway, and an MCP server exposing the edge services, and Claude agents that orchestrate it."
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
@@ -13,12 +13,14 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0"]
+agents = ["anthropic[mcp]>=2.17"]
+dev = ["pytest>=8.0", "anthropic[mcp]>=2.17"]
 
 [project.scripts]
 zk-sla-simulator = "zk_sla_edge.simulator:main"
 zk-sla-gateway = "zk_sla_edge.gateway:main"
 zk-sla-edge-mcp = "zk_sla_edge.mcp_server:main"
+zk-sla-agents = "zk_sla_edge.agents:main"
 
 [build-system]
 requires = ["setuptools>=69"]
