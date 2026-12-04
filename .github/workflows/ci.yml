@@ -26,7 +26,14 @@ jobs:
           node-version: 24
           cache: pnpm
       - name: Read access to the private circuits repository
-        run: git config --global url."https://x-access-token:${{ secrets.ZK_CIRCUITS_TOKEN }}@github.com/Shaker-Genopole/zk-circuits".insteadOf "https://github.com/Shaker-Genopole/zk-circuits"
+        env:
+          ZK_CIRCUITS_TOKEN: ${{ secrets.ZK_CIRCUITS_TOKEN }}
+        run: |
+          if [ -z "$ZK_CIRCUITS_TOKEN" ]; then
+            echo "::error title=ZK_CIRCUITS_TOKEN missing::Add a repository secret ZK_CIRCUITS_TOKEN: a fine-grained token with read-only Contents on Shaker-Genopole/zk-circuits (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          git config --global url."https://x-access-token:${ZK_CIRCUITS_TOKEN}@github.com/Shaker-Genopole/zk-circuits".insteadOf "https://github.com/Shaker-Genopole/zk-circuits"
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
       - run: pnpm build
