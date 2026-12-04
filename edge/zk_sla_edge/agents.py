@@ -1,7 +1,7 @@
 """AI agents for SLA management: a feedback control loop over the edge MCP server.
 
     ANTHROPIC_API_KEY=... EDGE_SIMULATOR_URL=http://127.0.0.1:5000 \
-        zk-sla-agents "Patient in bed 03 sleeps until 06:00, save battery on the ICU sensors"
+        ai-agents "Patient in bed 03 sleeps until 06:00, save battery on the ICU sensors"
 
 The crew follows a feedback control loop, not MAPE-K. The SLA terms and the
 operator's intent are the setpoint; the ward devices are the plant; each round
