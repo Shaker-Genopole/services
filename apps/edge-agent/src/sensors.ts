@@ -1,11 +1,19 @@
-import { rng, type Datasets } from '@zk-sla/datasets';
+import type { Datasets } from '@zk-sla/datasets';
 import type { SensorKind, TelemetryReading } from '@zk-sla/shared-entities';
 import { pseudonymize } from '@zk-sla/shared-utils';
 import { EcgBeatClassifier, vitalAnomaly } from './inference.js';
 
+/** Kinds a public dataset backs: the replay never invents a value for the others. */
+export const REPLAYED_KINDS = [
+  'ecg',
+  'temperature',
+  'blood_pressure',
+] as const satisfies readonly SensorKind[];
+export type ReplayedKind = (typeof REPLAYED_KINDS)[number];
+
 export interface DeviceSpec {
   deviceId: string;
-  kind: SensorKind;
+  kind: ReplayedKind;
   intervalSec: number;
 }
 
@@ -14,7 +22,6 @@ export class SimulatedDevice {
   readonly deviceRef: string;
   battery: number;
   private cursor = 0;
-  private readonly random: () => number;
 
   constructor(
     readonly spec: DeviceSpec,
@@ -26,7 +33,8 @@ export class SimulatedDevice {
     private readonly drain = 0.002,
   ) {
     this.deviceRef = pseudonymize(spec.deviceId, pseudonymKey);
-    this.random = rng(seed);
+    // the seed offsets the device into the dataset so devices do not replay in lockstep
+    this.cursor = seed;
     const v = data.vitals.records;
     this.battery = v.length ? v[seed % v.length]!.deviceBatteryPercent : 100;
   }
@@ -48,7 +56,7 @@ export class SimulatedDevice {
 
   private read(i: number): { value: number; anomaly?: string } {
     const vitals = this.data.vitals.records;
-    const vital = vitals[i % Math.max(1, vitals.length)];
+    const vital = vitals[i % vitals.length]!;
     switch (this.spec.kind) {
       case 'ecg': {
         const beats = this.data.heartbeats.records;
@@ -57,24 +65,12 @@ export class SimulatedDevice {
         return { value: label, anomaly: label === 0 ? undefined : `arrhythmia:${'NSVFQ'[label]}` };
       }
       case 'temperature': {
-        const value = vital?.temperatureC ?? 36.8;
+        const value = vital.temperatureC;
         return { value, anomaly: vitalAnomaly('temperature', value) };
       }
       case 'blood_pressure': {
-        const value = vital?.systolicMmHg ?? 120;
+        const value = vital.systolicMmHg;
         return { value, anomaly: vitalAnomaly('blood_pressure', value) };
-      }
-      case 'spo2': {
-        const value = Math.round(93 + this.random() * 7);
-        return { value, anomaly: vitalAnomaly('spo2', value) };
-      }
-      case 'cgm': {
-        const value = Math.round(90 + 60 * Math.sin(i / 20) + this.random() * 20);
-        return { value, anomaly: vitalAnomaly('cgm', value) };
-      }
-      case 'camera': {
-        const fall = this.random() < 0.002;
-        return { value: fall ? 1 : 0, anomaly: fall ? 'fall' : undefined };
       }
     }
   }

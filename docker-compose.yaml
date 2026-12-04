@@ -125,7 +125,7 @@ services:
       AGREEMENT_ID_FILE: /shared/agreement-id
       BATCH_INTERVAL_MS: 1000
       DATASET_DIR: /data
-      DEVICES: '[{"deviceId":"ecg-icu-bed-03","kind":"ecg","intervalSec":2},{"deviceId":"spo2-icu-bed-03","kind":"spo2","intervalSec":5},{"deviceId":"cam-icu-corridor","kind":"camera","intervalSec":10}]'
+      DEVICES: '[{"deviceId":"ecg-icu-bed-03","kind":"ecg","intervalSec":2},{"deviceId":"bp-icu-bed-03","kind":"blood_pressure","intervalSec":60},{"deviceId":"temp-icu-bed-03","kind":"temperature","intervalSec":30}]'
     volumes: ['demo-shared:/shared:ro', './data:/data:ro']
 
   edge-ward:
@@ -139,14 +139,14 @@ services:
       AGREEMENT_ID_FILE: /shared/agreement-id
       BATCH_INTERVAL_MS: 1000
       DATASET_DIR: /data
-      DEVICES: '[{"deviceId":"cgm-ward-b-07","kind":"cgm","intervalSec":60},{"deviceId":"temp-ward-b-07","kind":"temperature","intervalSec":30},{"deviceId":"bp-ward-b-07","kind":"blood_pressure","intervalSec":60}]'
+      DEVICES: '[{"deviceId":"ecg-ward-b-07","kind":"ecg","intervalSec":4},{"deviceId":"temp-ward-b-07","kind":"temperature","intervalSec":30},{"deviceId":"bp-ward-b-07","kind":"blood_pressure","intervalSec":60}]'
     volumes: ['demo-shared:/shared:ro', './data:/data:ro']
     depends_on: [edge-icu]
 
   # ---- edge: virtual ESP32 sensors replaying Kaggle data, polled by a Python gateway
   edge-sim:
     profiles: [edge]
-    build: { context: ./edge }
+    build: { context: ./edge, additional_contexts: { fixtures: ./packages/datasets/fixtures } }
     image: ghcr.io/shaker-genopole/edge:local
     ports: ['5000:5000']
     volumes: ['./data:/data:ro']

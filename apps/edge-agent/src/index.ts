@@ -5,12 +5,12 @@ import { loadConfig } from '@zk-sla/shared-configs';
 import type { TelemetryBatch, TelemetryReading } from '@zk-sla/shared-entities';
 import { createLogger, onShutdown, sleep } from '@zk-sla/shared-utils';
 import { EcgBeatClassifier, samplingIntervalSec } from './inference.js';
-import { SimulatedDevice, type DeviceSpec } from './sensors.js';
+import { REPLAYED_KINDS, SimulatedDevice, type DeviceSpec } from './sensors.js';
 
 const deviceSpecs = z.array(
   z.object({
     deviceId: z.string().min(1),
-    kind: z.enum(['ecg', 'cgm', 'temperature', 'spo2', 'blood_pressure', 'camera']),
+    kind: z.enum(REPLAYED_KINDS),
     intervalSec: z.number().positive(),
   }),
 );
