@@ -68,7 +68,7 @@ flowchart TB
 | `iot-bridge`       | AWS IoT Core device management: provisions things with their own X.509 certificate and least-privilege policy, writes SLA terms to the `sla` Device Shadow, turns lifecycle events into availability, pseudonymises `sla/<thing>/telemetry` and forwards it to ingest | single (one MQTT subscriber)                    |
 | `chain-indexer`    | Follows `zk_sla` events over gRPC and projects them onto the off-chain mirror                                                                                                                                                                                         | single                                          |
 
-Packages: `evidence` (the period-to-witness reduction shared by prover workers and the oracle), `shared-configs` (env schemas, queue and collection names), `shared-connections` (MongoDB, RabbitMQ with dead-lettering, schema bootstrap), `shared-entities` (domain types), `shared-utils` (logging, AES-256-GCM sealing, HMAC pseudonyms, statistics), `datasets` (Kaggle adapters and synthetic generators), and `sui-client` (gRPC transactions and events).
+Packages: `evidence` (the period-to-witness reduction shared by prover workers and the oracle), `shared-configs` (env schemas, queue and collection names), `shared-connections` (MongoDB, RabbitMQ with dead-lettering, schema bootstrap), `shared-entities` (domain types), `shared-utils` (logging, AES-256-GCM sealing, HMAC pseudonyms, statistics), `datasets` (Kaggle adapters and a bundled sample of real rows), and `sui-client` (gRPC transactions and events).
 
 ### Privacy boundaries
 
@@ -80,13 +80,15 @@ Packages: `evidence` (the period-to-witness reduction shared by prover workers a
 
 [`edge/`](edge) is a Python package for the hospital side, built on the patterns of the ESP32 mock services and the MCP device servers:
 
-- `zk-sla-simulator`: virtual ESP32 sensors ([edge/devices.yaml](edge/devices.yaml)) with per-device `/api/devices/<id>/core/...` and `/device/capability` routes. They replay the Kaggle vitals and MIT-BIH beats. Faults (`offline`, `drop`, `delay`) reproduce SLA breaches.
+- `zk-sla-simulator`: virtual ESP32 sensors ([edge/devices.yaml](edge/devices.yaml)) with per-device `/api/devices/<id>/core/...` and `/device/capability` routes. They replay rows of the Kaggle vitals and MIT-BIH beats: ECG, temperature, and blood pressure with pulse. Kinds no public dataset backs (SpO2, glucose, cameras) are refused rather than invented. Faults (`offline`, `drop`, `delay`) reproduce SLA breaches.
 - `zk-sla-gateway`: polls the sensors on their intervals and uplinks either to telemetry-ingest (HMAC pseudonyms, the same as `shared-utils`) or to AWS IoT Core on `sla/<thing>/telemetry`.
 - `zk-sla-edge-mcp`: MCP server (stdio) for LLM agents with the tools `list_devices`, `device_capability`, `read_sensor`, `set_sleep`, `sleep_impact`, `sla_status`, `device_availability` and `inject_fault` (test benches only, `EDGE_ALLOW_FAULTS=1`).
+- `zk-sla-agents`: Claude agents that orchestrate the MCP server, after [llm-access](https://github.com/CICTHackathon/llm-access). An operator intent goes through four roles. **Monitor** reads the fleet and the SLA with read-only tools. **Orchestrate** submits a typed plan of `set_sleep` steps. **Validate** checks each step with `sleep_impact` and `sla_status`, and approves or rejects it with a reason. **Execute** is plain code that applies the approved steps only, so no model ever holds a tool that changes a device. Default model `claude-opus-5-5` (override with `AGENT_MODEL`); refused turns fall back server-side.
 
 ```bash
 cd edge && pip install -e .[dev] && pytest
 zk-sla-simulator --devices devices.yaml --data ../data
+ANTHROPIC_API_KEY=... zk-sla-agents "Bed 03 sleeps until 06:00: save battery on sensors the SLA allows"
 docker compose --profile demo --profile edge up --build   # seed + Python edge gateway streaming the virtual sensors
 ```
 
@@ -113,7 +115,7 @@ node bench/scale.mjs provers   # SLA periods on RabbitMQ proven by 1-16 Groth16 
 pnpm datasets:fetch   # needs the Kaggle CLI and credentials; writes ./data
 ```
 
-Without the CSVs, every service falls back to deterministic synthetic data with the same schema and value ranges ([packages/datasets/src/synthetic.ts](packages/datasets/src/synthetic.ts)).
+Without the CSVs, the services and tests read [packages/datasets/fixtures](packages/datasets/fixtures): real rows cut from the same files by [make-fixtures.py](packages/datasets/scripts/make-fixtures.py) (every k-th row, so each sample keeps the dataset's class balance). No reading is generated. Pass `DATASET_DIR=../../data` to run the edge-agent tests on the full MIT-BIH set.
 
 ## Running
 
