@@ -46,7 +46,7 @@ def test_pseudonym_matches_typescript_shared_utils():
 
 def test_simulator_serves_readings_and_honours_sleep(sim):
     devices = sim.get("/api/devices").json()["devices"]
-    assert {d["kind"] for d in devices} >= {"ecg", "spo2", "cgm"}
+    assert {d["kind"] for d in devices} == {"ecg", "temperature", "blood_pressure"}
     r = sim.get("/api/devices/ecg-icu-bed-03/core/reading")
     assert r.status_code == 200 and r.json()["sampledAt"] == 1_700_000_000_000
     sim.post("/api/devices/ecg-icu-bed-03/core/sleep", json={"sleeping": True})
@@ -55,19 +55,40 @@ def test_simulator_serves_readings_and_honours_sleep(sim):
 
 
 def test_faults_break_delivery_and_timing(sim):
-    sim.post("/api/devices/spo2-icu-bed-03/fault", json={"mode": "delay", "delay_ms": 2500})
-    assert sim.get("/api/devices/spo2-icu-bed-03/core/reading").json()["sampledAt"] == 1_700_000_000_000 - 2500
-    sim.post("/api/devices/spo2-icu-bed-03/fault", json={"mode": "offline"})
-    assert sim.get("/api/devices/spo2-icu-bed-03/core/reading").status_code == 503
-    assert sim.post("/api/devices/spo2-icu-bed-03/fault", json={"mode": "explode"}).status_code == 400
+    sim.post("/api/devices/temp-icu-bed-03/fault", json={"mode": "delay", "delay_ms": 2500})
+    assert sim.get("/api/devices/temp-icu-bed-03/core/reading").json()["sampledAt"] == 1_700_000_000_000 - 2500
+    sim.post("/api/devices/temp-icu-bed-03/fault", json={"mode": "offline"})
+    assert sim.get("/api/devices/temp-icu-bed-03/core/reading").status_code == 503
+    assert sim.post("/api/devices/temp-icu-bed-03/fault", json={"mode": "explode"}).status_code == 400
 
 
-def test_kaggle_replay_when_data_present(fleet):
-    if not DATA.exists():
-        pytest.skip("Kaggle CSVs not fetched")
-    assert fleet.source == "kaggle"
+def test_readings_are_real_dataset_rows(fleet):
+    # every value is a row of the published CSV (full set, or the bundled sample)
+    assert fleet.source == ("kaggle" if DATA.exists() else "fixture")
+    replay = fleet._replay
     r = fleet.read("temp-ward-b-07", 1)
-    assert 30 < r["value"] < 45
+    assert r["value"] == replay.vitals[r["row"]]["temperature"]
+    r = fleet.read("bp-ward-b-07", 1)
+    row = replay.vitals[r["row"]]
+    assert (r["value"], r["diastolic"], r["heart_rate"]) == (row["systolic"], row["diastolic"], row["heart_rate"])
+    r = fleet.read("ecg-icu-bed-03", 1)
+    assert r["label"] == int(replay.ecg[r["row"]][-1]) and 0 < r["value"] <= 1
+
+
+def test_replay_never_invents_a_kind(tmp_path):
+    (tmp_path / "d.yaml").write_text(
+        "devices: [{identifiant: s, thing_name: s, ip_address: 10.0.0.1, kind: spo2, interval_sec: 5, position: {}}]"
+    )
+    with pytest.raises(ValueError, match="no public dataset"):
+        Fleet.from_yaml(tmp_path / "d.yaml")
+
+
+def test_fixtures_hold_real_rows():
+    from zk_sla_edge.devices import Replay
+
+    replay = Replay(None)
+    assert replay.source == "fixture" and len(replay.vitals) == 500 and len(replay.ecg) == 400
+    assert {int(b[-1]) for b in replay.ecg} == {0, 1, 2, 3, 4}
 
 
 def test_gateway_sends_pseudonyms_only(sim):
@@ -105,7 +126,7 @@ def test_mcp_tools_drive_the_fleet(sim, monkeypatch):
     kpis = httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(200, json={"complianceRate": 0.98})), base_url="http://api")
     mcp_server.use_clients(mcp_server.Clients(sim, kpis, None))
     assert len(mcp_server.list_devices(ward="icu")["devices"]) == 2
-    assert mcp_server.read_sensor("cgm-ward-b-07")["kind"] == "cgm"
+    assert mcp_server.read_sensor("ecg-ward-b-07")["kind"] == "ecg"
     impact = mcp_server.sleep_impact("ecg-icu-bed-03", minutes=1, period_minutes=2)
     assert impact == {"device_id": "ecg-icu-bed-03", "expected_per_period": 60, "lost_per_period": 30, "availability_after_bp": 5000}
     assert mcp_server.set_sleep("ecg-icu-bed-03", True)["sleeping"] is True

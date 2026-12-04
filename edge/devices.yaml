@@ -1,4 +1,5 @@
-# Virtual ESP32 sensors of the demo deployment. `identifiant` and
+# Virtual ESP32 sensors of the demo deployment, one per dataset-backed kind
+# (MIT-BIH ECG beats; temperature and blood pressure from healthcare-iot-data). `identifiant` and
 # `ip_address` follow the iot-deployment-simulation registry; `thing_name` is
 # the AWS IoT thing. Identifiers stay inside the hospital edge: the gateway
 # sends HMAC pseudonyms only.
@@ -10,11 +11,11 @@ devices:
     interval_sec: 2
     position: { x: 0.0, y: 1.2, z: 0.0 }
     ward: icu
-  - identifiant: spo2-icu-bed-03
-    thing_name: spo2-icu-bed-03
+  - identifiant: temp-icu-bed-03
+    thing_name: temp-icu-bed-03
     ip_address: 192.168.1.5
-    kind: spo2
-    interval_sec: 5
+    kind: temperature
+    interval_sec: 30
     position: { x: 0.4, y: 1.2, z: 0.0 }
     ward: icu
   - identifiant: bp-ward-b-07
@@ -31,10 +32,10 @@ devices:
     interval_sec: 30
     position: { x: 6.4, y: 1.2, z: 0.0 }
     ward: ward-b
-  - identifiant: cgm-ward-b-07
-    thing_name: cgm-ward-b-07
+  - identifiant: ecg-ward-b-07
+    thing_name: ecg-ward-b-07
     ip_address: 192.168.1.8
-    kind: cgm
-    interval_sec: 60
+    kind: ecg
+    interval_sec: 4
     position: { x: 6.8, y: 1.2, z: 0.0 }
     ward: ward-b

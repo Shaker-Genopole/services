@@ -2,15 +2,16 @@
 
 Values come from `ziya07/healthcare-iot-data` (temperature, blood pressure,
 heart rate, battery) and from the MIT-BIH beats of `shayanfazeli/heartbeat`
-(ECG). Without the CSVs a deterministic generator with the same ranges is used.
-Faults reproduce what breaks an SLA: a device that goes offline, drops samples,
-or delivers them late.
+(ECG). Without the full CSVs the bundled fixtures are used: real rows of the
+same files (packages/datasets/fixtures). No value is generated, so only the
+kinds a dataset backs can be replayed. Faults reproduce what breaks an SLA: a
+device that goes offline, drops samples, or delivers them late.
 """
 
 from __future__ import annotations
 
 import csv
-import math
+import os
 import random
 import threading
 from dataclasses import dataclass, field
@@ -19,7 +20,8 @@ from typing import Any
 
 import yaml
 
-KINDS = ("ecg", "cgm", "temperature", "spo2", "blood_pressure", "camera")
+KINDS = ("ecg", "temperature", "blood_pressure")  # kinds a public dataset backs
+FIXTURES = Path(os.environ.get("EDGE_FIXTURES_DIR", Path(__file__).resolve().parents[2] / "packages" / "datasets" / "fixtures"))
 FAULT_MODES = ("none", "offline", "drop", "delay")
 
 
@@ -62,67 +64,52 @@ class VirtualDevice:
 
 
 class Replay:
-    """Kaggle rows per sensor kind, cycled; synthetic values with the same ranges as fallback."""
+    """Real Kaggle rows per sensor kind, cycled: the full CSVs, else the bundled fixtures."""
 
     def __init__(self, data_dir: str | Path | None, ecg_beats: int = 2000):
-        self.source = "synthetic"
+        dirs = [Path(data_dir)] if data_dir else []
+        vitals, self.source = self._find(dirs, "healthcare_iot_target_dataset_5000.csv", "healthcare_iot_target_dataset.csv")
+        beats, _ = self._find(dirs, "mitbih_test.csv")
         self.vitals: list[dict[str, float]] = []
-        self.ecg: list[list[float]] = []
-        if data_dir:
-            d = Path(data_dir)
-            vitals = d / "healthcare_iot_target_dataset_5000.csv"
-            if not vitals.exists():
-                vitals = d / "healthcare_iot_target_dataset.csv"
-            if vitals.exists():
-                with vitals.open(encoding="utf-8") as f:
-                    for row in csv.DictReader(f):
-                        self.vitals.append(
-                            {
-                                "temperature": float(row["Temperature (°C)"]),
-                                "systolic": float(row["Systolic_BP (mmHg)"]),
-                                "diastolic": float(row["Diastolic_BP (mmHg)"]),
-                                "heart_rate": float(row["Heart_Rate (bpm)"]),
-                                "battery": float(row["Device_Battery_Level (%)"]),
-                            }
-                        )
-            beats = d / "mitbih_test.csv"
-            if beats.exists():
-                with beats.open(encoding="utf-8") as f:
-                    for i, row in enumerate(csv.reader(f)):
-                        if i >= ecg_beats:
-                            break
-                        self.ecg.append([float(v) for v in row])
-            if self.vitals and self.ecg:
-                self.source = "kaggle"
+        with vitals.open(encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                self.vitals.append(
+                    {
+                        "temperature": float(row["Temperature (°C)"]),
+                        "systolic": float(row["Systolic_BP (mmHg)"]),
+                        "diastolic": float(row["Diastolic_BP (mmHg)"]),
+                        "heart_rate": float(row["Heart_Rate (bpm)"]),
+                        "battery": float(row["Device_Battery_Level (%)"]),
+                    }
+                )
+        with beats.open(encoding="utf-8") as f:
+            rows = list(csv.reader(f))
+        # the CSV is sorted by class: keep every k-th beat to keep its class balance
+        step = max(1, len(rows) // ecg_beats)
+        self.ecg = [[float(v) for v in r] for r in rows[::step][:ecg_beats]]
+        self.files = {"vitals": vitals.name, "ecg": beats.name}
 
-    def sample(self, kind: str, i: int) -> dict[str, float]:
-        if self.vitals:
-            v = self.vitals[i % len(self.vitals)]
-        else:
-            rnd = random.Random(i)
-            v = {
-                "temperature": 36.1 + rnd.random() * 2.2,
-                "systolic": 105 + rnd.random() * 50,
-                "diastolic": 65 + rnd.random() * 30,
-                "heart_rate": 55 + rnd.random() * 55,
-                "battery": 20 + rnd.random() * 80,
-            }
+    @staticmethod
+    def _find(dirs: list[Path], *names: str) -> tuple[Path, str]:
+        for source, base in [*(("kaggle", d) for d in dirs), ("fixture", FIXTURES)]:
+            for name in names:
+                if (base / name).exists():
+                    return base / name, source
+        raise FileNotFoundError(f"none of {names} in {[str(d) for d in dirs]} or {FIXTURES}")
+
+    def sample(self, kind: str, i: int) -> dict[str, Any]:
         if kind == "ecg":
-            if self.ecg:
-                beat = self.ecg[i % len(self.ecg)]
-                # peak amplitude of the beat; the class label is the last column
-                return {"value": round(max(beat[:-1]), 4), "label": int(beat[-1])}
-            return {"value": round(0.6 + 0.4 * math.sin(i), 4), "label": 0}
+            beat = self.ecg[i % len(self.ecg)]
+            # peak amplitude of the beat; the class label is the last column
+            return {"value": round(max(beat[:-1]), 4), "label": int(beat[-1]), "row": i % len(self.ecg)}
+        v = self.vitals[i % len(self.vitals)]
+        row = i % len(self.vitals)
         if kind == "temperature":
-            return {"value": v["temperature"]}
+            return {"value": v["temperature"], "row": row}
         if kind == "blood_pressure":
-            return {"value": v["systolic"], "diastolic": v["diastolic"]}
-        if kind == "spo2":
-            # the dataset has no SpO2; derive a plausible saturation from heart rate
-            return {"value": round(max(88.0, 99.5 - max(0.0, v["heart_rate"] - 90) * 0.15), 1)}
-        if kind == "cgm":
-            return {"value": round(70 + (v["systolic"] - 100) * 0.9, 1)}
-        return {"value": 1.0}
+            # a cuff reports the pulse with the pressure
+            return {"value": v["systolic"], "diastolic": v["diastolic"], "heart_rate": v["heart_rate"], "row": row}
+        raise ValueError(f"no public dataset backs sensor kind {kind!r}")
 
 
 class Fleet:
@@ -140,7 +127,7 @@ class Fleet:
         devices = []
         for d in raw["devices"]:
             if d["kind"] not in KINDS:
-                raise ValueError(f"unknown sensor kind {d['kind']!r}")
+                raise ValueError(f"sensor kind {d['kind']!r} has no public dataset to replay; use one of {KINDS}")
             devices.append(VirtualDevice(**d))
         return cls(devices, Replay(data_dir))
 
