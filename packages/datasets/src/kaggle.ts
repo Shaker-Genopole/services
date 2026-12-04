@@ -58,10 +58,16 @@ export interface HeartbeatRecord {
   label: number;
 }
 
+/**
+ * Parses heartbeat rows. The published CSVs are sorted by class, so `limit`
+ * keeps every k-th row (the dataset's own class balance), not the first rows.
+ */
 export function parseEcgHeartbeat(text: string, limit = Infinity): HeartbeatRecord[] {
+  const rows = parseCsv(text);
+  const stride = Number.isFinite(limit) && rows.length > limit ? Math.ceil(rows.length / limit) : 1;
   const out: HeartbeatRecord[] = [];
-  for (const row of parseCsv(text)) {
-    if (out.length >= limit) break;
+  for (let i = 0; i < rows.length && out.length < limit; i += stride) {
+    const row = rows[i]!;
     if (row.length !== ECG_HEARTBEAT.beatLength + 1) {
       throw new Error(`heartbeat row has ${row.length} columns, expected ${ECG_HEARTBEAT.beatLength + 1}`);
     }

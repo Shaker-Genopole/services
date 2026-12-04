@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   ECG_HEARTBEAT,
   GREEN_IOT_EDGE,
@@ -11,13 +12,14 @@ import {
   type HeartbeatRecord,
   type VitalsRecord,
 } from './kaggle.js';
-import { syntheticEdgeTasks, syntheticHeartbeats, syntheticVitals } from './synthetic.js';
-
 export * from './csv.js';
 export * from './kaggle.js';
-export * from './synthetic.js';
 
-export type Source = 'kaggle' | 'synthetic';
+/** Real rows cut from the Kaggle CSVs by scripts/make-fixtures.py, shipped with the package. */
+export const FIXTURES_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures');
+
+/** `kaggle`: the full CSVs from `dir`; `fixture`: the bundled sample of the same CSVs. */
+export type Source = 'kaggle' | 'fixture';
 
 export interface Datasets {
   vitals: { source: Source; records: VitalsRecord[] };
@@ -26,27 +28,32 @@ export interface Datasets {
 }
 
 /**
- * Loads the Kaggle CSVs from `dir` (see scripts/fetch-kaggle.sh) and falls back
- * to schema-compatible synthetic data for any file that is missing.
+ * Loads the Kaggle CSVs from `dir` (see scripts/fetch-kaggle.sh). A file that is
+ * missing there is read from the bundled fixtures, which are real rows of the
+ * same datasets: no value is ever generated.
  */
 export function loadDatasets(dir?: string, { heartbeatLimit = 20_000 } = {}): Datasets {
-  const file = (name: string) =>
-    dir && existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : null;
+  const file = (...names: readonly string[]): { source: Source; csv: string } => {
+    for (const [source, base] of [
+      ['kaggle', dir],
+      ['fixture', FIXTURES_DIR],
+    ] as const) {
+      for (const name of names) {
+        if (base && existsSync(join(base, name)))
+          return { source, csv: readFileSync(join(base, name), 'utf8') };
+      }
+    }
+    throw new Error(`dataset file ${names.join(' or ')} not found in ${dir ?? '(no dir)'} or the fixtures`);
+  };
 
-  const vitalsCsv = file(HEALTHCARE_IOT.file);
-  const beatsCsv = file(ECG_HEARTBEAT.files[0]);
-  const edgeCsv = file(GREEN_IOT_EDGE.file);
+  const vitals = file(HEALTHCARE_IOT.file);
+  const beats = file(...ECG_HEARTBEAT.files);
+  const edge = file(GREEN_IOT_EDGE.file);
 
   return {
-    vitals: vitalsCsv
-      ? { source: 'kaggle', records: parseHealthcareIot(vitalsCsv) }
-      : { source: 'synthetic', records: syntheticVitals(500) },
-    heartbeats: beatsCsv
-      ? { source: 'kaggle', records: parseEcgHeartbeat(beatsCsv, heartbeatLimit) }
-      : { source: 'synthetic', records: syntheticHeartbeats(2_000) },
-    edgeTasks: edgeCsv
-      ? { source: 'kaggle', records: parseGreenIotEdge(edgeCsv) }
-      : { source: 'synthetic', records: syntheticEdgeTasks(3_000) },
+    vitals: { source: vitals.source, records: parseHealthcareIot(vitals.csv) },
+    heartbeats: { source: beats.source, records: parseEcgHeartbeat(beats.csv, heartbeatLimit) },
+    edgeTasks: { source: edge.source, records: parseGreenIotEdge(edge.csv) },
   };
 }
 

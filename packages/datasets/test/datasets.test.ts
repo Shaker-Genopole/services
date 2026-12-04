@@ -7,7 +7,6 @@ import {
   parseEcgHeartbeat,
   parseGreenIotEdge,
   parseHealthcareIot,
-  syntheticEdgeTasks,
 } from '@zk-sla/datasets';
 
 // Header and first rows as published in healthcare_iot_target_dataset.csv.
@@ -80,16 +79,21 @@ describe('edge node profiles', () => {
     expect(profile!.cpuMillicores).toBe(Math.round(16_000 * 0.55));
   });
 
-  test('synthetic tasks produce one profile per node', () => {
-    expect(edgeNodeProfiles(syntheticEdgeTasks(600, 1, 4))).toHaveLength(4);
+  test('real edge tasks give one profile per edge node', () => {
+    const tasks = loadDatasets().edgeTasks.records;
+    const profiles = edgeNodeProfiles(tasks);
+    expect(profiles).toHaveLength(new Set(tasks.map((t) => t.edgeNodeId)).size);
+    for (const p of profiles) expect(p.latencyP95Ms).toBeGreaterThan(0);
   });
 });
 
 describe('loadDatasets', () => {
-  test('falls back to synthetic data when CSVs are missing', () => {
+  test('falls back to the bundled real rows when CSVs are missing', () => {
     const d = loadDatasets('/definitely/missing');
-    expect(d.vitals.source).toBe('synthetic');
+    expect(d.vitals.source).toBe('fixture');
+    expect(d.vitals.records).toHaveLength(500);
+    expect(d.heartbeats.records).toHaveLength(400);
     expect(d.heartbeats.records[0]!.signal).toHaveLength(187);
-    expect(d.edgeTasks.records.length).toBeGreaterThan(0);
+    expect(d.edgeTasks.records).toHaveLength(600);
   });
 });
